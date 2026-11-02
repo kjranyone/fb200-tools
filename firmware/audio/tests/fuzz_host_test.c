@@ -282,7 +282,12 @@ void engine_set_dither(bool on) { dither = on; }
 bool engine_get_dither(void) { return dither; }
 int bt_at(const char *cmd) { CHECK(strlen(cmd) < 100, "bt at"); return 0; }
 void bt_status(void) {}
-void bt_audio_stats(uint32_t *b, uint32_t *f, int32_t *p) { *b = *f = 0; *p = 0; }
+void bt_audio_stats(uint32_t *b, uint32_t *f, int32_t *p, uint32_t *i, uint32_t *d, float *r)
+{
+    *b = *f = *i = *d = 0;
+    *p = 0;
+    *r = 1.0f;
+}
 void proto_battery(uint8_t *percent, uint8_t *charging) { *percent = 50; *charging = 0; }
 void proto_hook_bt_name(const uint8_t name[20]) { (void)name; }
 void proto_hook_bt_enable(bool on) { (void)on; }

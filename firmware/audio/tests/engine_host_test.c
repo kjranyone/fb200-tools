@@ -7,7 +7,8 @@
 /* Host test: the adaptive resampler for the host playback (drift_rs: no
  * frame repeated or dropped while the host clock is off by up to +-500 ppm,
  * no step in a sine, the fill near the target), the fallbacks, and the USB
- * playback -> chain input mix (`usb in|mix`). */
+ * playback -> chain input mix (`usb in|mix`); the Bluetooth ring at 44.1 kHz
+ * into the 48 kHz engine (drift_rs_init_ratio). */
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -21,6 +22,7 @@
 
 static int16_t ring[CAP * 2];
 static int16_t outbuf[(SECS + 1) * 44100 * 2];
+static double ofs = FS;                                /* the output rate of outbuf */
 
 /* Worst 10 ms window of out (mono L) vs a fitted sine near f (free
  * amplitude, phase, DC, and a linear drift of amplitude and phase: a
@@ -35,7 +37,7 @@ static double worst_window_db(const int16_t *o, size_t from, size_t to, double f
     for (size_t s = from; s + w <= to; s += w) {
         double m[NB][NB] = {{0}}, v[NB] = {0}, b[NB];
         for (size_t i = 0; i < w; i++) {
-            double t = 2 * M_PI * f * (double)(s + i) / FS, u = (double)i / w - 0.5;
+            double t = 2 * M_PI * f * (double)(s + i) / ofs, u = (double)i / w - 0.5;
             b[0] = sin(t); b[1] = cos(t); b[2] = 1.0; b[3] = u * sin(t); b[4] = u * cos(t);
             for (int r = 0; r < NB; r++) {
                 v[r] += b[r] * o[(s + i) * 2];
@@ -56,7 +58,7 @@ static double worst_window_db(const int16_t *o, size_t from, size_t to, double f
         }
         double e = 0, p = 0;
         for (size_t i = 0; i < w; i++) {
-            double t = 2 * M_PI * f * (double)(s + i) / FS, u = (double)i / w - 0.5;
+            double t = 2 * M_PI * f * (double)(s + i) / ofs, u = (double)i / w - 0.5;
             double fit = x[0] * sin(t) + x[1] * cos(t) + x[2] + x[3] * u * sin(t) + x[4] * u * cos(t);
             e += (o[(s + i) * 2] - fit) * (o[(s + i) * 2] - fit);
             p += fit * fit;
@@ -98,7 +100,7 @@ static double thdn_db(const int16_t *o, size_t s, double f)
     }
     double in = 0, out = 0;
     for (size_t k = 1; k < NF / 2; k++) {
-        double hz = k * FS / NF, pw = re_[k] * re_[k] + im_[k] * im_[k];
+        double hz = k * ofs / NF, pw = re_[k] * re_[k] + im_[k] * im_[k];
         if (hz < 20 || hz > 20000) continue;
         if (fabs(hz - f) < 8) in += pw; else out += pw;
     }
@@ -160,8 +162,60 @@ static size_t simulate(double ppm, double f, uint32_t *ins, uint32_t *drops, uin
     return nout;
 }
 
+/* Bluetooth audio (audio/bt_audio.c): SAI3 delivers 32-frame DMA blocks at
+ * 44.1 kHz from the same crystal as the 48 kHz engine, which pulls 32-frame
+ * blocks (every 16th late together with the next). A 1 kHz tone in must come
+ * out at 1 kHz: pulled at ratio 1 it played 48000 / 44100 = 1.088x fast. */
+#define BT_SECS 20
+static void bt_resample(void)
+{
+    const double in_fs = 44100.0, out_fs = 48000.0;
+    drift_rs_t rs;
+    drift_rs_init_ratio(&rs, (float)out_fs, (float)(in_fs / out_fs));
+    uint32_t head = 0, tail = 0, ins = 0, drops = 0, fmin = CAP, fmax = 0;
+    uint64_t hk = 0;
+    size_t nout = 0, s0 = 0;
+    const double blk = 32.0 / out_fs;
+    unsigned b = 0;
+    for (double t = 0; t < BT_SECS; t += blk, b++) {
+        while ((double)(hk + 32) / in_fs <= t) {         /* the DMA blocks done by now */
+            for (unsigned i = 0; i < 32; i++, hk++) {
+                int16_t v = (int16_t)lrint(9830.0 * sin(2 * M_PI * 1000.0 * (double)hk / in_fs));
+                ring[head * 2] = ring[head * 2 + 1] = v;
+                head = (head + 1u) % CAP;
+            }
+        }
+        if (b % 16 == 7) continue;
+        for (unsigned rep = b % 16 == 8 ? 2u : 1u; rep > 0; rep--) {
+            drift_rs_pull(&rs, ring, CAP, &tail, head, &outbuf[nout * 2], 32, 384, &ins, &drops);
+            nout += 32;
+        }
+        if (!s0 && rs.running) s0 = nout;
+        uint32_t fill = (head + CAP - tail) % CAP;
+        if (t > 5.0) {
+            if (fill < fmin) fmin = fill;
+            if (fill > fmax) fmax = fill;
+        }
+    }
+    ofs = out_fs;
+    double thdn = thdn_db(outbuf, s0 + (size_t)(0.4 * out_fs), 1000.0);
+    double late = thdn_db(outbuf, nout - NF, 1000.0);
+    double worst = worst_window_db(outbuf, s0 + (size_t)(0.3 * out_fs), nout, 1000.0);
+    ofs = FS;
+    printf("bt 44.1 -> 48 kHz: inserts %u drops %u, fill %u..%u, ratio %.6f (%.6f), "
+           "THD+N %.1f dB at the start, %.1f dB at the end, worst 10 ms window %.1f dB\n",
+           ins, drops, fmin, fmax, (double)rs.ratio, in_fs / out_fs, thdn, late, worst);
+    assert(ins == 0 && drops == 0 && fmin > 16 && fmax < DRIFT_RS_TARGET + 64);
+    assert(fabs(rs.ratio / (in_fs / out_fs) - 1.0) < 20e-6);
+    /* 1 kHz, not 1088 Hz (that reads about 0 dB). At 0.91875 the read
+     * position sweeps every phase: the Catmull-Rom error is about -76 dB,
+     * far below the SBC/AAC stream it carries. */
+    assert(thdn < -70.0 && late < -70.0 && worst < -75.0);
+}
+
 int main(void)
 {
+    bt_resample();
     const double ppms[] = {-500, -200, -100, -8, 0, 8, 100, 200, 500};
     for (unsigned k = 0; k < sizeof ppms / sizeof ppms[0]; k++) {
         uint32_t ins, drops, fmin, fmax;

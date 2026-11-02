@@ -902,9 +902,10 @@ void engine_task(void)
     float btl[ENGINE_FRAMES] = {0}, btr[ENGINE_FRAMES] = {0};
     size_t nbt = 0;
 #if !defined(NAM_RUNTIME) || defined(NAM_UTILITIES)
-    /* Bluetooth audio in. SAI3 runs in every profile (the module slaves to
-     * our I2S clock, so 48 kHz needs no resampling); the base restricted
-     * runtime just never pulls the ring. */
+    /* Bluetooth audio in. SAI3 runs in every profile at 44.1 kHz (the module
+     * plays its stream at our I2S clock without resampling: clocked at 48 kHz
+     * it played 1.088x fast); bt_audio_pull resamples to AUDIO_FS. The base
+     * restricted runtime just never pulls the ring. */
     nbt = bt_audio_pull(btl, btr, n);
 #endif
     for (size_t i = nbt; i < n; i++) btl[i] = btr[i] = 0.0f;

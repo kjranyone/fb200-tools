@@ -13,6 +13,8 @@
 #include "ui/lightbar.h"
 #include "fsl_gpio.h"
 #include "fsl_clock.h"
+#include "audio/audio_config.h"
+#include "audio/bt_audio.h"
 #include "ui/ui.h"
 #include "proto/proto.h"
 #include "preset/preset.h"
@@ -94,8 +96,10 @@ static void power_down_unused(void)
     USBPHY2->PWD = 0x001E1C00u;   /* TX/RX power-down bits, as in suspend */
     CCM_ANALOG->PLL_USB2_CLR = CCM_ANALOG_PLL_USB2_EN_USB_CLKS_MASK | CCM_ANALOG_PLL_USB2_ENABLE_MASK;
     CCM_ANALOG->PLL_USB2_CLR = CCM_ANALOG_PLL_USB2_POWER_MASK;
+#if AUDIO_FS == BT_FS
     CCM_ANALOG->PLL_VIDEO_CLR = CCM_ANALOG_PLL_VIDEO_ENABLE_MASK;
     CCM_ANALOG->PLL_VIDEO_SET = CCM_ANALOG_PLL_VIDEO_POWERDOWN_MASK;
+#endif   /* else the video PLL clocks the Bluetooth audio (audio/bt_audio.c) */
     static const clock_ip_name_t kUnused[] = {
         kCLOCK_Can1, kCLOCK_Can1S, kCLOCK_Can2, kCLOCK_Can2S, kCLOCK_Can3, kCLOCK_Can3S,
         kCLOCK_Lpspi1, kCLOCK_Lpspi2, kCLOCK_Lpspi3, kCLOCK_Lpspi4,

@@ -34,6 +34,7 @@
 typedef struct {
     float frac;          /* position between win[1] and win[2], 0..1 */
     float ratio;         /* ring frames per output frame */
+    float nominal;       /* ratio the loop steers around: ring fs / output fs */
     float fill_lp, fill_lp2;   /* the ring fill through two low-passes, frames */
     float integ;         /* PI integral, frame-seconds */
     float fs;
@@ -42,6 +43,10 @@ typedef struct {
 } drift_rs_t;
 
 void drift_rs_init(drift_rs_t *rs, float fs);   /* also: the host stopped */
+/* A ring at another nominal rate: `nominal` = ring fs / output fs (the
+ * Bluetooth module's 44.1 kHz into the 48 kHz engine: 0.91875). The loop
+ * steers +-DRIFT_RS_MAX_PPM around it; drift_rs_init is nominal 1. */
+void drift_rs_init_ratio(drift_rs_t *rs, float fs, float nominal);
 /* `frames` stereo frames into out[]; consumes about frames * ratio frames
  * from ring[cap * 2] at *tail. Returns frames. */
 size_t drift_rs_pull(drift_rs_t *rs, const int16_t *ring, uint32_t cap, uint32_t *tail,

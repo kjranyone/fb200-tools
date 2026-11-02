@@ -37,10 +37,15 @@ void drift_play_to_input(float *l, float *r, const int16_t *play, size_t n,
 #define RS_KI 1.1e-6f
 #define RS_LP_S 1.0f
 
+void drift_rs_init_ratio(drift_rs_t *rs, float fs, float nominal)
+{
+    *rs = (drift_rs_t){.ratio = nominal, .nominal = nominal, .fs = fs,
+                       .fill_lp = (float)DRIFT_RS_TARGET, .fill_lp2 = (float)DRIFT_RS_TARGET};
+}
+
 void drift_rs_init(drift_rs_t *rs, float fs)
 {
-    *rs = (drift_rs_t){.ratio = 1.0f, .fs = fs, .fill_lp = (float)DRIFT_RS_TARGET,
-                       .fill_lp2 = (float)DRIFT_RS_TARGET};
+    drift_rs_init_ratio(rs, fs, 1.0f);
 }
 
 static float clamp_ppm(float r)
@@ -72,8 +77,7 @@ size_t drift_rs_pull(drift_rs_t *rs, const int16_t *ring, uint32_t cap, uint32_t
             for (size_t i = 0; i < frames * 2; i++) out[i] = 0;
             return frames;
         }
-        float fs = rs->fs;
-        drift_rs_init(rs, fs);
+        drift_rs_init_ratio(rs, rs->fs, rs->nominal);
         rs->running = 1;
         rs->frac = 1.0f;                          /* the first frame comes in at once */
         rs->fill_lp = rs->fill_lp2 = (float)fill; /* start from the fill as it is */
@@ -86,7 +90,7 @@ size_t drift_rs_pull(drift_rs_t *rs, const int16_t *ring, uint32_t cap, uint32_t
     rs->integ += e * dt;
     const float ilim = DRIFT_RS_MAX_PPM * 1e-6f / RS_KI;
     if (rs->integ > ilim) rs->integ = ilim; else if (rs->integ < -ilim) rs->integ = -ilim;
-    rs->ratio = clamp_ppm(1.0f + RS_KP * e + RS_KI * rs->integ);
+    rs->ratio = rs->nominal * clamp_ppm(1.0f + RS_KP * e + RS_KI * rs->integ);
 
     float frac = rs->frac;
     for (size_t n = 0; n < frames; n++) {

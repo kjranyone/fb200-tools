@@ -53,6 +53,20 @@ mixed into the output as an aux stream: most likely the Bluetooth module's
 audio (the module is controlled over LPUART5, `GPIO_B1_12/13`, 115200, AT
 commands). `GPIO_EMC_32/35` are driven high at boot (module enable/reset?).
 
+**The Bluetooth module does not resample.** It sends its decoded A2DP stream
+(44.1 kHz) at whatever rate our BCLK/FS run. Clocking SAI3 from PLL4 at
+48 kHz (the NAM profiles until 2026-11-03) played Bluetooth audio
+48000 / 44100 = 1.088x fast. In 48 kHz builds SAI3 now runs the stock 44.1 kHz
+tree on the otherwise unused video PLL (PLL5 = 722.5344 MHz / 64 =
+11.2896 MHz; `src/ui/power.c` no longer powers it down there), and
+`bt_audio_pull` resamples 44.1 -> 48 kHz with `drift_rs` at a nominal ratio
+of 0.91875 (`drift_rs_init_ratio`; both PLLs come from the same 24 MHz
+crystal, so the loop only holds the fill). Console `btaudio` shows the ratio
+in ppm (918750 nominal) and the inserts/drops. Host test:
+`tests/engine_host_test.c` `bt_resample` (1 kHz in -> 1 kHz out, THD+N
+-76 dB, the Catmull-Rom error at a non-unity ratio). The 44.1 kHz stock build
+is unchanged (SAI3 on PLL4, no resampler).
+
 Stock SAI1 details (for reference; we run 48 kHz/16-bit): 44.1 kHz from
 PLL4 = 722.5344 MHz / 64 = 11.2896 MHz MCLK, 32-bit I2S words, BCLK = 64 fs,
 FIFO watermark 16, interrupt driven (no DMA), 8 frames per IRQ.

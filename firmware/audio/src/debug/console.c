@@ -996,11 +996,15 @@ static void dispatch(char *cmd)
                    (unsigned long)d->n_samples, d->data ? "yes" : "NO (build with STOCK_MR)");
     }
     else if (streq(argv[0], "btaudio")) {
-        uint32_t blocks, fill;
+        uint32_t blocks, fill, ins, drops;
         int32_t peak;
-        bt_audio_stats(&blocks, &fill, &peak);
-        log_printf("bt audio: blocks %lu fill %lu peak %ld (of 32767)\r\n",
-                   (unsigned long)blocks, (unsigned long)fill, (long)peak);
+        float ratio;
+        bt_audio_stats(&blocks, &fill, &peak, &ins, &drops, &ratio);
+        /* ratio: BT frames per output frame, 0.91875 nominal at 48 kHz */
+        log_printf("bt audio: blocks %lu fill %lu peak %ld (of 32767) inserts %lu drops %lu "
+                   "ratio %lu ppm\r\n",
+                   (unsigned long)blocks, (unsigned long)fill, (long)peak, (unsigned long)ins,
+                   (unsigned long)drops, (unsigned long)(ratio * 1e6f + 0.5f));
     }
     else if (streq(argv[0], "bt")) {
         if (argc > 2 && streq(argv[1], "send")) log_printf("bt send %s\r\n", bt_at(argv[2]) == 0 ? "ok" : "busy");
