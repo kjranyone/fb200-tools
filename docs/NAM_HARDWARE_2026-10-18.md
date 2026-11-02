@@ -482,3 +482,28 @@ Also found while running the full suite: `hot_path.py` took a veneer's last
 `.word` as its target; the last veneer before const data then read a string
 as its target and lost the edge (`flash_store → … → flash_capacity` in the
 negative control). It now takes the veneer's first Thumb word.
+
+## Bluetooth audio at 44.1 kHz (2026-11-03, user authorized)
+
+The user reported Bluetooth playback about 1.1x fast. The "no resampling"
+assumption of 2026-10-19 was wrong: the BT module sends its 44.1 kHz A2DP
+stream at our I2S clock, so SAI3 at 48 kHz played it 48000 / 44100 = 1.088x
+fast. Fix (commit 99c483d, docs/AUDIO_PATH.md): SAI3 on the video PLL at
+44.1 kHz, `drift_rs` 44.1 -> 48 kHz at a nominal 0.91875.
+
+Built from the commit, `nam-manager` profile; hot-path check passed. Only the
+application slot was written over USB CDC (COM7). App slot: 232420 bytes,
+CRC32 `8bff413d`, SHA256
+`3c4e8df51f82c3682de41bd7ddb2bc3eda5f491c71940e22598b7e460d6dc974`.
+`fw done crc=8bff413d ok`; read-back CRC matched. Recovery `cd92299e`, stock
+`24e05ce5`, user data `2f16573d` and NAM models `77552de8` were unchanged, as
+were all forty presets and the settings block. The reboot reset the unsaved
+live edit (preset index 1); it was restored to RAM without a preset save.
+`no crash dump`, `dma_errs=0`, `resets=0`.
+
+On the pedal `btaudio` counts 1378 SAI3 blocks/s (44100 / 32: the 44.1 kHz
+clock), the ratio settles near 918750 ppm and the fill near the 128-frame
+target. The counters held 3115 inserts / 3333 drops from boot (the engine
+starts pulling after the ring has filled) and did not move afterwards. No
+phone stream has been listened to yet. Evidence (ignored local artifacts):
+`out/bt441-20261103/`.
