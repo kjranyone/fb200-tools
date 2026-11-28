@@ -88,6 +88,7 @@ FLAMMA FB200（i.MX RT1052 搭載のマルチエフェクター）で、Neural A
 | [Transfer protocol](docs/NAM_BLE_PROTOCOL.md) | BLE/HID messages, retry, capability flags |
 | [Handover](docs/NAM_HANDOVER.md) | implementation map and reproducible checks |
 | [Core attribution](docs/NAM_LICENSE.md) | NeuralAmpModelerCore reference and notice |
+| [Blog write-up (Japanese)](https://oto-nari.com/posts/flamma-fb200-nam-firmware/) | notes on building the firmware and FB200 Studio, by the maintainer |
 
 ## Upstream project
 
