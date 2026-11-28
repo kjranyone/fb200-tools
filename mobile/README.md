@@ -166,7 +166,11 @@ flutter build web
 ```
 
 APK: `build/app/outputs/flutter-apk/app-debug.apk`. Debug prototype, not a store
-release; no automatic installation. Android, iOS and web use the FB200 Studio
+release; no automatic installation. Install a built APK over adb with
+`pwsh dev.ps1` at the repo root (PowerShell 7): it takes the newest
+`app-*.apk`, or `-Apk`; one device is used directly, several are listed for
+selection (`-Serial` skips the prompt), and `-Clean` uninstalls first, `-NoLaunch`
+skips starting the app. Android, iOS and web use the FB200 Studio
 amplifier-knob launcher icon. The 1024 px master and generation prompt are in
 [`assets/branding/`](assets/branding/README.md).
 
